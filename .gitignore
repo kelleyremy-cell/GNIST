@@ -14,3 +14,7 @@ owner-wallet
 secrets/
 coverage/
 *.before-host-test
+
+.browser-cache/
+playwright-report/
+test-results/
