@@ -1,3 +1,4 @@
+import {baseHealth as defaultBaseHealth} from './base-health.mjs';
 import http from 'node:http';
 import {DatabaseSync} from 'node:sqlite';
 import {randomBytes,createHash,createPublicKey,verify} from 'node:crypto';
@@ -17,7 +18,7 @@ function secret(s){return typeof s==='string'&&/^[a-f0-9]{64}$/.test(s)?s:'';}
 function cookie(req,name){return (req.headers.cookie||'').split(';').map(s=>s.trim()).find(s=>s.startsWith(name+'='))?.slice(name.length+1)||'';}
 function setCookie(name,value,age){return name+'='+value+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+age;}
 async function body(req){let s='';for await(const c of req){s+=c.toString();if(Buffer.byteLength(s)>16384)throw fail(413,'Request too large');}try{let v=JSON.parse(s);if(!v||typeof v!=='object'||Array.isArray(v))throw Error();return v;}catch{throw fail(400,'Invalid JSON');}}
-export function createStage({dir=join(ROOT,'data'),host='127.0.0.1',port=8787}={}){
+export function createStage({dir=join(ROOT,'data'),host='127.0.0.1',port=8787,baseHealth=defaultBaseHealth}={}){
  if(host!=='127.0.0.1')throw Error('Loopback only');
  mkdirSync(dir,{recursive:true,mode:0o700});const path=join(dir,'stage.sqlite');const db=new DatabaseSync(path);chmodSync(path,0o600);
  db.exec("PRAGMA journal_mode=DELETE; PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS challenges(id TEXT PRIMARY KEY,wallet TEXT,msg TEXT,expires INTEGER,invite TEXT); CREATE TABLE IF NOT EXISTS invites(hash TEXT PRIMARY KEY,wallet TEXT,role TEXT,expires INTEGER,used INTEGER DEFAULT 0); CREATE TABLE IF NOT EXISTS members(wallet TEXT PRIMARY KEY,role TEXT,active INTEGER); CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,wallet TEXT,expires INTEGER); CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY,title TEXT,creator TEXT); CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,at INTEGER,event TEXT,wallet TEXT);");
@@ -57,7 +58,7 @@ export function createStage({dir=join(ROOT,'data'),host='127.0.0.1',port=8787}={
    const s=secret(cookie(req,'gnist_session')),session=s&&db.prepare('SELECT * FROM sessions WHERE hash=? AND expires>?').get(digest(s),now());const r=session&&owner()&&role(session.wallet);
    if(!r)throw fail(401,'Sign in required');const w=session.wallet;
    if(req.method==='GET'&&p==='/api/me')return send(200,{wallet:w,role:r});
-   if(req.method==='GET'&&p==='/api/base')return send(200,{service:'BASE',mode:'integration placeholder; no agent execution'});
+   if(req.method==='GET'&&p==='/api/base')return send(200,await baseHealth());
    if(req.method==='GET'&&p==='/api/projects')return send(200,{projects:db.prepare('SELECT id,title FROM projects ORDER BY id').all()});
    if(req.method==='POST'&&p==='/api/projects'){if(r==='reviewer')throw fail(403,'Read-only role');const b=await body(req);if(typeof b.title!=='string'||!b.title.trim()||b.title.length>120)throw fail(400,'Invalid title');db.prepare('INSERT INTO projects(title,creator) VALUES(?,?)').run(b.title.trim(),w);audit('project_created',w);return send(201,{ok:true});}
    if(req.method==='POST'&&p==='/api/invite'){if(r!=='owner')throw fail(403,'Owner required');const b=await body(req),target=wallet(b.wallet);if(!['collaborator','reviewer'].includes(b.role)||target===owner()||db.prepare('SELECT 1 FROM members WHERE wallet=?').get(target))throw fail(400,'Invalid role or existing member');const t=token();tx(()=>{db.prepare('UPDATE invites SET used=1 WHERE wallet=?').run(target);db.prepare('INSERT INTO invites VALUES(?,?,?,?,0)').run(digest(t),target,b.role,now()+86400000);audit('invite_created',target);});return send(201,{invite:t,expiresIn:86400});}

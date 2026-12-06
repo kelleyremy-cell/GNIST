@@ -1,5 +1,7 @@
-# Verification
+# GNIST v0.2.0 verification
 
-Backend: 8/8 tests passed on Node 22.22.1. Browser tests cover six routes, synthetic registration and dream exploration. Local Chromium launch was blocked by missing libnspr4.so; no interactive assertions were executed. The CI workflow installs browser dependencies on an isolated runner. First hosted CI run: backend passed; browser dependencies installed; synthetic registration and dream exploration passed. The route assertion failed on the homepage, because the brand link was not included in the active-page selector. The selector and regression test were corrected; the new commit requires CI verification.
-
-No secrets, runtime data, infrastructure configuration or browser binaries are committed. No deployment is performed by CI.
+- Backend: 10/10 tests passed on Node.js 22.22.1.
+- Chromium: 5/5 tests passed, including six preview routes, registration, dream exploration and synthetic Phantom and Solflare sign-in/logout.
+- BASE health integration: tested with synthetic services and actual configured loopback services. Only normalized health states are returned to authenticated users.
+- The browser wallet tests use synthetic providers; actual wallet extensions, mobile devices, production TLS and independent security assessment remain unverified.
+- Browser binaries, runtime data, credentials and deployment-specific configuration are excluded from source control. CI executes tests only; it does not deploy the application.
