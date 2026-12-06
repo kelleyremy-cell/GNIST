@@ -1,0 +1,16 @@
+data/
+.env
+.env.*
+.ssh/
+node_modules/
+*.sqlite*
+*.db
+*.pem
+*.key
+*.p12
+*.pfx
+*.log
+owner-wallet
+secrets/
+coverage/
+*.before-host-test
