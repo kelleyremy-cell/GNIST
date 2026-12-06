@@ -249,7 +249,7 @@ function reviewRoute() {
   document.querySelectorAll('a[href^="/"]').forEach(a => a.setAttribute('href', '#' + a.getAttribute('href')));
   document.querySelector('main').querySelectorAll('a[href^="#"]').forEach(a => { const href=a.getAttribute('href'); if (!href.startsWith('#/')) a.setAttribute('href', '#'+key+href); });
   window.gnistInit(parts[0].split('?')[1] || '');
-  document.querySelectorAll('.main-nav a').forEach(a => {
+  document.querySelectorAll('.site-header a.brand, .main-nav a').forEach(a => {
     if (a.getAttribute('href').split('?')[0] === '#' + key) a.setAttribute('aria-current','page');
     else a.removeAttribute('aria-current');
   });

@@ -7,7 +7,9 @@ test('six preview routes render without script errors or external requests', asy
     await page.goto('/#' + route);
     await expect(page.locator('main h1')).toBeVisible();
     await expect(page).toHaveTitle(/GNIST/);
-    await expect(page.locator('.main-nav a[aria-current="page"]')).toHaveCount(1);
+    const current = page.locator('.site-header a[aria-current="page"]');
+    await expect(current).toHaveCount(1);
+    await expect(current).toHaveAttribute('href', '#' + route);
   }
   expect(errors).toEqual([]);
   expect(external).toEqual([]);
