@@ -30,6 +30,7 @@ Not deployed to mainnet. **Not audited.**
 | Build the website / frontend on this program | [docs/FRONTEND_INTEGRATION.md](docs/FRONTEND_INTEGRATION.md) |
 | Deploy or upgrade the program (devnet → mainnet) | [docs/DEPLOY.md](docs/DEPLOY.md) |
 | Understand the original design brief | [docs/DESIGN.md](docs/DESIGN.md) |
+| See what is live on devnet, how the PDAs were verified, and test with devnet USDC | [docs/DEVNET_TESTING.md](docs/DEVNET_TESTING.md) |
 
 ## Repository layout
 
