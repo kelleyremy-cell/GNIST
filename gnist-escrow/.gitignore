@@ -12,3 +12,4 @@ id.json
 *.pem
 .env
 .env.*
+devnet-developer-keypair.json
