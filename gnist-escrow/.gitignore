@@ -6,3 +6,9 @@ node_modules
 test-ledger
 .yarn
 .surfpool
+# never commit secrets
+*-keypair.json
+id.json
+*.pem
+.env
+.env.*

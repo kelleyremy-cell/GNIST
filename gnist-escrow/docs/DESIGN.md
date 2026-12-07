@@ -5,8 +5,8 @@ It is a Solana program written in Rust (Anchor). Founders fund a project. Money 
 
 Push this to a branch. The person who deploys it only needs to follow the **Deploy** section at the end.
 
-> **As built (branch `feat/escrow-pda`).** The program lives in [`gnist-escrow/`](../gnist-escrow/).
-> Where this guide and the code disagree, the code and [`gnist-escrow/README.md`](../gnist-escrow/README.md) win.
+> **As built.** This guide was the original design brief. The program in this repository is the source of truth; for deploying see [DEPLOY.md](DEPLOY.md), for the website see [FRONTEND_INTEGRATION.md](FRONTEND_INTEGRATION.md).
+> Where this guide and the code disagree, the code and [`README.md`](../README.md) win.
 > Main changes from the sketches below:
 > - The fee wallet and the accepted USDC mint live in a `Config` PDA (`["gnist","config"]`) that only the upgrade authority can create. A founder can no longer choose the fee wallet.
 > - `initialize(project_id, milestone_count)` creates both the escrow and the vault PDA. The total is summed from `add_milestone` calls, which must come in order 0, 1, 2…
@@ -93,7 +93,7 @@ cd gnist-escrow
 You will get:
 
 ```text
-gnist-escrow/
+
   Anchor.toml
   Cargo.toml
   programs/gnist-escrow/src/lib.rs
@@ -712,7 +712,7 @@ Only do this when you are sure. It cannot be undone.
 The app that calls this program must:
 
 1. Generate a 32-byte `project_id` when the founder posts.
-2. Derive config, escrow, vault, and milestone PDAs (`gnist-escrow/README.md` has @solana/kit helpers).
+2. Derive config, escrow, vault, and milestone PDAs (use `client/gnist-escrow-client.js`, see [FRONTEND_INTEGRATION.md](FRONTEND_INTEGRATION.md)).
 3. Call `initialize(project_id, milestone_count)`, then `add_milestone(i, amount)` for i = 0, 1, 2…, then `fund`.
 4. On hire, call `hire` with the developer’s wallet. Before hiring, the founder can call `cancel_offer` to withdraw the job and get everything back.
 5. Developer calls `submit` per milestone.
@@ -739,11 +739,11 @@ The frontend never holds the funds. It only sends instructions.
 ## 12. What to commit
 
 ```text
-gnist-escrow/programs/gnist-escrow/src/**          (lib, constants, error, state, instructions/*)
-gnist-escrow/programs/gnist-escrow/tests/test_escrow.rs   (LiteSVM, run with `cargo test`)
-gnist-escrow/programs/gnist-escrow/Cargo.toml
-gnist-escrow/Anchor.toml, Cargo.toml, Cargo.lock, rust-toolchain.toml
-gnist-escrow/README.md
+programs/gnist-escrow/src/**          (lib, constants, error, state, instructions/*)
+programs/gnist-escrow/tests/test_escrow.rs   (LiteSVM, run with `cargo test`)
+programs/gnist-escrow/Cargo.toml
+Anchor.toml, Cargo.toml, Cargo.lock, rust-toolchain.toml
+README.md
 ```
 
 Do **not** commit:

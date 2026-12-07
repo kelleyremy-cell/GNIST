@@ -1,0 +1,16 @@
+{
+  "name": "gnist-smart-contract",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Gnist milestone escrow Solana program + zero-dependency JS client",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "NO_DNA=1 anchor build",
+    "test": "npm run test:program && npm run test:client",
+    "test:program": "cargo test",
+    "test:client": "node --test client/test/client.test.mjs",
+    "test:e2e": "node client/test/e2e.localnet.mjs",
+    "init-config": "node scripts/init-config.mjs"
+  }
+}

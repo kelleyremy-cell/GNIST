@@ -1,21 +1,60 @@
-# gnist-escrow
+# Gnist Smart Contract
 
-Anchor 1.1.2 program for Gnist milestone escrow. A founder locks USDC in a **vault PDA**.
-The hired developer is paid per milestone when the founder approves:
-**95% to the developer, a fixed 5% to the platform**.
+Solana program (Anchor 1.2.2) for **Gnist milestone escrow**, plus a zero-dependency
+JavaScript client for the GNIST website.
 
-The design guide is [`../docs/GNIST_PDA_ESCROW.md`](../docs/GNIST_PDA_ESCROW.md). This README
-describes what was actually built, which differs from the guide in a few places (listed below).
+A founder locks USDC in a **vault PDA**. The hired developer is paid per milestone when the
+founder approves: **95% to the developer, a fixed 5% to the platform**. Before hiring
+anyone, the founder can **cancel the offer** and get everything back.
+
+## Live on devnet
+
+| | |
+|---|---|
+| Program id | `Hw53K54mLDp6CWGE91vqyNFJ1gc4zgagW6nXwSUsAKGP` |
+| Cluster | devnet |
+| Config PDA | `CcYnkyWFhgk2mKsnrtN37vMyfWeyZ3ezjeJ9hpCrPAdG` |
+| Accepted mint | devnet USDC `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` |
+| Fee (platform) wallet | `AvHEx4w8tswf15fhWTZGavmyf4Z5x981iRuvxC1rEKxi` |
+| Upgrade authority / admin | `AvHEx4w8tswf15fhWTZGavmyf4Z5x981iRuvxC1rEKxi` |
+| Program space reserved | 1,000,000 bytes (SBPF v3 binary ≈ 363 KB) |
+
+Explorer: https://explorer.solana.com/address/Hw53K54mLDp6CWGE91vqyNFJ1gc4zgagW6nXwSUsAKGP?cluster=devnet
+
+Not deployed to mainnet. **Not audited.**
+
+## Start here
+
+| You want to… | Read |
+|---|---|
+| Build the website / frontend on this program | [docs/FRONTEND_INTEGRATION.md](docs/FRONTEND_INTEGRATION.md) |
+| Deploy or upgrade the program (devnet → mainnet) | [docs/DEPLOY.md](docs/DEPLOY.md) |
+| Understand the original design brief | [docs/DESIGN.md](docs/DESIGN.md) |
+
+## Repository layout
+
+```text
+programs/gnist-escrow/src/        Anchor program (lib, state, constants, error, instructions/*)
+programs/gnist-escrow/tests/      17 LiteSVM tests (run against the compiled .so)
+client/gnist-escrow-client.js     Browser + Node client, zero dependencies (PDAs, all instructions, decoders, wallet sending)
+client/node-signer.mjs            Node-only keypair signing for scripts/tests
+client/test/                      Client unit tests + local end-to-end test
+idl/                              Anchor IDL (JSON) + TypeScript types
+scripts/init-config.mjs           One-time post-deploy Config setup (dry run by default)
+docs/                             Frontend, deploy and design guides
+```
 
 ## Quick start
 
 ```bash
-cd gnist-escrow
-NO_DNA=1 anchor build        # builds target/deploy/gnist_escrow.so + target/idl/gnist_escrow.json
-cargo test                   # 17 LiteSVM tests against the compiled .so
+avm install 1.2.2 && avm use 1.2.2
+cargo build-sbf --install-only --tools-version v1.57    # SBPF v3 toolchain
+NO_DNA=1 anchor build                                   # -> target/deploy/gnist_escrow.so (SBPF v3)
+cargo test                                              # program tests
+node --test client/test/client.test.mjs                 # client tests (offline)
 ```
 
-Toolchain used: Rust 1.89 (pinned in `rust-toolchain.toml`), Solana CLI 3.1.x, Anchor CLI 1.1.2.
+Toolchain: Rust 1.99.1 (pinned), Anchor 1.2.2, platform-tools v1.57, Node 22+.
 
 ## Accounts (PDAs)
 
@@ -26,112 +65,45 @@ Toolchain used: Rust 1.89 (pinned in `rust-toolchain.toml`), Solana CLI 3.1.x, A
 | Vault (SPL token account, authority = escrow PDA) | `["gnist", "vault", escrow]` | 165 | `escrow.vault_bump` |
 | Milestone | `["gnist", "milestone", escrow, index_u8]` | 256 | `milestone.bump` |
 
-**Bumps.** Every PDA is created with Anchor's `bump` constraint, so the canonical bump is
-found once at `init` and stored in the account. Every later instruction re-derives the PDA
-with `bump = <account>.bump`, which is cheaper and only accepts the canonical address. The
-escrow PDA signs vault transfers with `["gnist", "escrow", project_id, [escrow.bump]]`.
+Every PDA is created with Anchor's `bump` constraint, so the canonical bump is found once and
+stored. Later instructions re-derive the PDA with `bump = account.bump`. The escrow PDA signs
+vault transfers with `["gnist", "escrow", project_id, [bump]]`.
 
-### Account sizes never need to grow
+### No upgrade needed for more space
 
-The account sizes are chosen so no future version needs `realloc`, a migration instruction,
-or a program upgrade just to make room:
-
-- **Fixed-size fields only.** No `Vec`, `String` or `Option`. An unset developer is
-  `Pubkey::default()`, not `Option<Pubkey>`, because an `Option` changes length with its
-  value and shifts every later field. As a result, every field sits at a fixed byte offset,
-  so `getProgramAccounts` + `memcmp` filters stay valid forever.
-- **Reserved bytes.** Config has 22, Escrow 288 and Milestone 188 zeroed `reserved` bytes.
-  A future version adds a field by taking bytes from the front of `reserved` and shrinking
-  it by the same amount. Old accounts read the new field as `0`.
-- **`version: u8`** in every account records which layout wrote it.
-- **Compile-time size checks** in `state.rs` stop the build if anyone adds a field without
-  shrinking `reserved`.
-- **Enums only grow at the end.** `Cancelled` was appended after `Completed` for this reason.
-- **Milestones are separate PDAs**, so adding milestones never changes the escrow's size.
-
-### Program binary room (deploy-time)
-
-The `.so` is about 426 KB. Reserve extra ProgramData space on the **first** deploy so later,
-larger upgrades never need `solana program extend`:
-
-```bash
-anchor deploy --provider.cluster devnet -- --max-len 1000000
-```
-
-Check the rent cost first with `solana rent 1000045` (the 45 extra bytes are ProgramData's
-header).
+- **Account sizes are fixed for good.** Fields are fixed-size only (no `Vec`, `String` or
+  `Option`), so every field sits at a permanent byte offset. Each account has a `version` byte
+  and zeroed `reserved` bytes (Config 22, Escrow 288, Milestone 188). A future version adds a
+  field by taking bytes from `reserved`, so no `realloc` or migration is needed. Compile-time
+  asserts stop the build if a size drifts.
+- **The program binary has room to grow.** 1,000,000 bytes are reserved on-chain, about 2.7×
+  the current binary, so upgrades don't need `solana program extend`.
 
 ## Instructions
 
 | Instruction | Signer | Allowed when | Effect |
 |---|---|---|---|
-| `init_config(admin, platform)` | program **upgrade authority** | once | Sets the fee wallet and the accepted mint (USDC) |
-| `update_config(new_admin, new_platform)` | config admin | any time | Changes the fee wallet, the mint for new escrows, or the admin. Cannot move funds or change the fee |
-| `initialize(project_id, milestone_count)` | founder | — | Creates the escrow + vault PDAs. `milestone_count` is 1–16 |
-| `add_milestone(index, amount)` | founder | `Created` | Indexes must go 0, 1, 2… in order. The total is the running sum |
+| `init_config(admin, platform)` | program upgrade authority | once | Sets the fee wallet and the accepted mint |
+| `update_config(new_admin, new_platform)` | config admin | any time | Rotates the fee wallet, the mint for new escrows, or the admin. Cannot move funds or change the fee |
+| `initialize(project_id, milestone_count)` | founder | — | Creates the escrow and vault PDAs (1–16 milestones) |
+| `add_milestone(index, amount)` | founder | `Created` | Indexes go 0, 1, 2… in order; the total is the running sum |
 | `fund()` | founder | `Created`, all milestones added | Moves the total into the vault → `Funded` |
-| **`cancel_offer()`** | founder | `Created` or `Funded` (nobody hired) | Returns the whole vault balance (no fee), closes the vault so the founder gets its rent back → `Cancelled` |
+| `cancel_offer()` | founder | `Created` / `Funded` (nobody hired) | Full refund with no fee; closes the vault (rent back to the founder) → `Cancelled` |
 | `hire(developer)` | founder | `Funded` | → `Active` |
-| `submit()` | developer | `Active`, milestone `Pending` | → milestone `Submitted` |
-| `approve()` | founder | `Active`, milestone `Submitted` | 95% to developer, 5% to `config.platform` → `Released` |
-| `dispute()` | founder or developer | `Active` | → `Disputed` (freezes submit and approve) |
+| `submit()` | developer | `Active`, milestone `Pending` | → `Submitted` |
+| `approve()` | founder | `Active`, milestone `Submitted` | 95% developer / 5% platform → `Released` |
+| `dispute()` | founder or developer | `Active` | → `Disputed` (freezes submit/approve) |
 | `resolve()` | founder **and** developer | `Disputed` | → `Active` |
-| `refund()` | founder | `Funded` or `Disputed`, milestone unsettled | Milestone amount back to the founder, no fee → `Refunded` |
+| `refund()` | founder | `Funded` / `Disputed`, milestone unsettled | Milestone amount back to the founder, no fee → `Refunded` |
 
 The escrow becomes `Completed` when every milestone is released or refunded.
 
-## Differences from the design guide
+## Security notes
 
-1. **Fee wallet and mint live in a `Config` PDA**, not in a founder-supplied `platform`
-   account. In the guide, a founder could pass their own wallet as `platform` and skip the 5%
-   fee, or fund with a worthless mint. Only the program's upgrade authority can create the
-   config.
-2. **`initialize` takes `milestone_count`, not `amounts: Vec<u64>`.** The total is summed
-   from `add_milestone` calls, so it can never disagree with the milestones. `fund` refuses
-   until every milestone exists.
-3. **The vault is created in `initialize` with `init`**, not with `init_if_needed` in `fund`,
-   which avoids reinitialization risks.
-4. **Escrow `developer` is a plain `Pubkey`** (default = none), as explained above.
-5. **Added:** `cancel_offer`, `resolve` (needs both signatures), `update_config`, timestamps,
-   `refunded_amount` and `fees_paid` counters, and a vault-solvency check after every payout.
-6. **`transfer_checked`** is used for all token moves, with the legacy SPL Token program only
-   (USDC). Token-2022 mints are not accepted.
-
-## Client PDA derivation (TypeScript, @solana/kit)
-
-```ts
-import { getProgramDerivedAddress, getAddressEncoder, type Address } from "@solana/kit";
-
-const PROGRAM_ID = "Hw53K54mLDp6CWGE91vqyNFJ1gc4zgagW6nXwSUsAKGP" as Address; // replace after deploy
-const enc = new TextEncoder();
-const addr = getAddressEncoder();
-
-export const configPda = () =>
-  getProgramDerivedAddress({ programAddress: PROGRAM_ID, seeds: [enc.encode("gnist"), enc.encode("config")] });
-
-export const escrowPda = (projectId: Uint8Array /* 32 bytes */) =>
-  getProgramDerivedAddress({ programAddress: PROGRAM_ID, seeds: [enc.encode("gnist"), enc.encode("escrow"), projectId] });
-
-export const vaultPda = (escrow: Address) =>
-  getProgramDerivedAddress({ programAddress: PROGRAM_ID, seeds: [enc.encode("gnist"), enc.encode("vault"), addr.encode(escrow)] });
-
-export const milestonePda = (escrow: Address, index: number) =>
-  getProgramDerivedAddress({
-    programAddress: PROGRAM_ID,
-    seeds: [enc.encode("gnist"), enc.encode("milestone"), addr.encode(escrow), new Uint8Array([index])],
-  });
-```
-
-Each call returns `[address, bump]`. The bump matches the one stored on-chain.
-
-## Deploy (summary)
-
-1. `anchor keys sync` (uses your own `target/deploy/gnist_escrow-keypair.json`), then `anchor build`.
-2. `anchor deploy --provider.cluster devnet -- --max-len 1000000`
-3. From the upgrade-authority wallet, call `init_config(admin, platform)` once, passing the USDC mint
-   (devnet `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`, mainnet
-   `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`).
-4. Give the frontend team the program id, `target/idl/gnist_escrow.json`, the cluster, the mint and
-   the platform wallet. The platform wallet needs a USDC token account to receive fees.
-
-Never commit `target/` (it holds the program keypair) or any wallet keypair.
+- The fee is a constant (500 bps). No instruction can change it.
+- The fee wallet and mint come from the `Config` PDA, which only the upgrade authority can
+  create, so founders can't redirect the fee.
+- Only the escrow PDA can move vault funds, and only through `approve`, `refund` or `cancel_offer`.
+- Checked math everywhere, plus a vault-solvency check after every payout.
+- All token transfers use `transfer_checked` on the legacy SPL Token program (USDC).
+- Never commit `target/` (it holds the program keypair) or any wallet keypair.
